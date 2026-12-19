@@ -139,25 +139,81 @@ func fieldByIndex(v reflect.Value, field *Field) reflect.Value {
 }
 
 func findStructField(v reflect.Value, fieldName string) (reflect.Value, reflect.StructField, bool) {
-	t := v.Type()
-	field, ok := t.FieldByNameFunc(func(name string) bool {
-		sf, _ := t.FieldByName(name)
-		switch sf.Tag.Get("expr") {
-		case "-":
-			return false
-		case fieldName:
-			return true
-		default:
-			return name == fieldName
-		}
-	})
-	if ok && field.IsExported() {
-		value := v.FieldByIndex(field.Index)
-		if value.IsValid() {
-			return value, field, true
-		}
+	field, ok := lookupStructField(v.Type(), fieldName)
+	if ok {
+		return v.FieldByIndex(field.Index), field, true
 	}
 	return reflect.Value{}, reflect.StructField{}, false
+}
+
+// Resolve names at each embedding depth using expr names, not Go names.
+// FieldByNameFunc only passes Go names to its predicate, so it cannot
+// distinguish embedded fields with the same Go name and different tags.
+func lookupStructField(t reflect.Type, name string) (reflect.StructField, bool) {
+	type embedded struct {
+		typ       reflect.Type
+		index     []int
+		ambiguous bool
+	}
+	current := []embedded{{typ: t}}
+	var visited map[reflect.Type]bool
+	for len(current) > 0 {
+		var match reflect.StructField
+		var next []embedded
+		var queued map[reflect.Type]int
+		for _, parent := range current {
+			if visited[parent.typ] {
+				continue
+			}
+			if visited != nil {
+				visited[parent.typ] = true
+			}
+			for i := 0; i < parent.typ.NumField(); i++ {
+				field := parent.typ.Field(i)
+				fieldName := field.Tag.Get("expr")
+				if fieldName == "" {
+					fieldName = field.Name
+				}
+				if fieldName != "-" && field.IsExported() && fieldName == name {
+					if match.Index != nil || parent.ambiguous {
+						return reflect.StructField{}, false
+					}
+					if len(parent.index) != 0 {
+						field.Index = append(append([]int(nil), parent.index...), i)
+					}
+					match = field
+				}
+				if match.Index != nil || !field.Anonymous {
+					continue
+				}
+				child := deref.Type(field.Type)
+				if child.Kind() != reflect.Struct || visited[child] {
+					continue
+				}
+				if pos, ok := queued[child]; ok {
+					next[pos].ambiguous = true
+					continue
+				}
+				if queued == nil {
+					queued = make(map[reflect.Type]int)
+				}
+				queued[child] = len(next)
+				next = append(next, embedded{
+					typ:       child,
+					index:     append(append([]int(nil), parent.index...), i),
+					ambiguous: parent.ambiguous,
+				})
+			}
+		}
+		if match.Index != nil {
+			return match, true
+		}
+		if len(next) > 0 && visited == nil {
+			visited = map[reflect.Type]bool{t: true}
+		}
+		current = next
+	}
+	return reflect.StructField{}, false
 }
 
 func fetchFromEmbeddedInterfaces(v reflect.Value, fieldName string) (any, bool) {
@@ -286,15 +342,8 @@ func In(needle any, array any) bool {
 		if !n.IsValid() || n.Kind() != reflect.String {
 			panic(fmt.Sprintf("cannot use %T as field name of %T", needle, array))
 		}
-		field, ok := v.Type().FieldByName(n.String())
-		if !ok || !field.IsExported() || field.Tag.Get("expr") == "-" {
-			return false
-		}
-		value := v.FieldByIndex(field.Index)
-		if value.IsValid() {
-			return true
-		}
-		return false
+		_, _, ok := findStructField(v, n.String())
+		return ok
 
 	case reflect.Ptr:
 		value := v.Elem()
