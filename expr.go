@@ -54,8 +54,9 @@ func Operator(operator string, fn ...string) Option {
 	}
 }
 
-// ConstExpr defines func expression as constant. If all argument to this function is constants,
-// then it can be replaced by result of this func call on compile step.
+// ConstExpr marks a function from the environment or registered with Function for
+// compile-time evaluation when all its arguments are constant.
+// Apply it after the corresponding Env or Function option.
 func ConstExpr(fn string) Option {
 	return func(c *conf.Config) {
 		c.ConstExpr(fn)
