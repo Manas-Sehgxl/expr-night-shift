@@ -594,6 +594,10 @@ func (p *Parser) parseCall(token Token, arguments []Node, checkOverrides bool) N
 	isOverridden = isOverridden && checkOverrides
 
 	if b, ok := predicates[token.Value]; ok && !isOverridden {
+		if p.config != nil && p.config.Disabled[token.Value] {
+			p.errorAt(token, "unknown name %s", token.Value)
+			return nil
+		}
 		p.expect(Bracket, "(")
 
 		// In case of the pipe operator, the first argument is the left-hand side
