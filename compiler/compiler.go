@@ -55,6 +55,10 @@ func Compile(tree *parser.Tree, config *conf.Config) (program *Program, err erro
 			c.emit(OpCast, 2)
 		case reflect.Bool:
 			c.emit(OpCast, 3)
+		default:
+			if runtime.NumericType(c.config.Expect) != nil {
+				c.emit(OpCastNumber, int(c.config.Expect))
+			}
 		}
 		if c.config.Optimize {
 			c.optimize()
