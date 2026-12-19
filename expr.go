@@ -70,6 +70,7 @@ func AsAny() Option {
 }
 
 // AsKind tells the compiler to expect kind of the result.
+// Compatible numeric results are converted to the requested numeric kind.
 func AsKind(kind reflect.Kind) Option {
 	return func(c *conf.Config) {
 		c.Expect = kind

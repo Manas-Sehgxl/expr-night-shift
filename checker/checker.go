@@ -12,6 +12,7 @@ import (
 	"github.com/expr-lang/expr/conf"
 	"github.com/expr-lang/expr/file"
 	"github.com/expr-lang/expr/parser"
+	"github.com/expr-lang/expr/vm/runtime"
 )
 
 var (
@@ -148,8 +149,9 @@ func (v *Checker) check(tree *parser.Tree) (reflect.Type, error) {
 				return nil, fmt.Errorf("expected %v, but got %s", v.config.Expect, nt.String())
 			}
 		default:
-			if nt.Kind != v.config.Expect {
-				return nil, fmt.Errorf("expected %v, but got %s", v.config.Expect, nt.String())
+			expect := v.config.Expect
+			if nt.Kind != expect && !(runtime.NumericType(expect) != nil && nt.IsNumber()) {
+				return nil, fmt.Errorf("expected %v, but got %s", expect, nt.String())
 			}
 		}
 	}

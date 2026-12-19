@@ -330,6 +330,9 @@ func (program *Program) DisassembleWriter(w io.Writer) {
 		case OpCast:
 			argument("OpCast")
 
+		case OpCastNumber:
+			_, _ = fmt.Fprintf(w, "%v\tOpCastNumber\t<%v>\n", pp, reflect.Kind(arg))
+
 		case OpDeref:
 			code("OpDeref")
 

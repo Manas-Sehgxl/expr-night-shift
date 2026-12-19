@@ -546,6 +546,9 @@ func (vm *VM) Run(program *Program, env any) (_ any, err error) {
 				vm.push(runtime.ToBool(vm.pop()))
 			}
 
+		case OpCastNumber:
+			vm.push(runtime.CastNumber(vm.pop(), reflect.Kind(arg)))
+
 		case OpDeref:
 			a := vm.pop()
 			vm.push(deref.Interface(a))

@@ -364,6 +364,43 @@ func MakeRange(min, max int) []int {
 	return rng
 }
 
+var numericTypes = [...]reflect.Type{
+	reflect.Int:     reflect.TypeOf(int(0)),
+	reflect.Int8:    reflect.TypeOf(int8(0)),
+	reflect.Int16:   reflect.TypeOf(int16(0)),
+	reflect.Int32:   reflect.TypeOf(int32(0)),
+	reflect.Int64:   reflect.TypeOf(int64(0)),
+	reflect.Uint:    reflect.TypeOf(uint(0)),
+	reflect.Uint8:   reflect.TypeOf(uint8(0)),
+	reflect.Uint16:  reflect.TypeOf(uint16(0)),
+	reflect.Uint32:  reflect.TypeOf(uint32(0)),
+	reflect.Uint64:  reflect.TypeOf(uint64(0)),
+	reflect.Uintptr: reflect.TypeOf(uintptr(0)),
+	reflect.Float32: reflect.TypeOf(float32(0)),
+	reflect.Float64: reflect.TypeOf(float64(0)),
+}
+
+// NumericType returns the built-in real numeric type for kind, or nil.
+func NumericType(kind reflect.Kind) reflect.Type {
+	if kind >= reflect.Kind(len(numericTypes)) {
+		return nil
+	}
+	return numericTypes[kind]
+}
+
+// CastNumber converts a built-in number to kind, preserving values already of that kind.
+func CastNumber(a any, kind reflect.Kind) any {
+	v := reflect.ValueOf(a)
+	target := NumericType(kind)
+	if target != nil && v.Kind() == kind {
+		return a
+	}
+	if source := NumericType(v.Kind()); target != nil && source != nil && v.Type() == source {
+		return v.Convert(target).Interface()
+	}
+	panic(fmt.Sprintf("invalid operation: %v(%T)", kind, a))
+}
+
 func ToInt(a any) int {
 	switch x := a.(type) {
 	case float32:
