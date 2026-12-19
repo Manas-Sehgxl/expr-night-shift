@@ -76,7 +76,7 @@ func patchWithType(node *Node, newNode Node) {
 }
 
 func patchCopyType(node *Node, newNode Node) {
-	t := (*node).Type()
-	newNode.SetType(t)
+	// Preserve checker metadata, including struct field information.
+	newNode.SetNature(*(*node).Nature())
 	Patch(node, newNode)
 }
