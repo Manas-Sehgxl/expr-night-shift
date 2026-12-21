@@ -2,6 +2,10 @@ package vm
 
 type Opcode byte
 
+// CastKindOffset encodes additional numeric reflect.Kind values as OpCast
+// operands without overlapping the original operands 0 through 3.
+const CastKindOffset = 4
+
 const (
 	OpInvalid Opcode = iota
 	OpPush

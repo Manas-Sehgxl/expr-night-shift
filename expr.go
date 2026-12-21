@@ -70,6 +70,8 @@ func AsAny() Option {
 }
 
 // AsKind tells the compiler to expect kind of the result.
+// Integer and floating-point results are cast to the requested integer or
+// floating-point kind.
 func AsKind(kind reflect.Kind) Option {
 	return func(c *conf.Config) {
 		c.Expect = kind
