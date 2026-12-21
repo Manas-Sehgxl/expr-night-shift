@@ -143,6 +143,13 @@ var Builtins = []*Function{
 		},
 	},
 	{
+		Name: "log2",
+		Fast: Log2,
+		Validate: func(args []reflect.Type) (reflect.Type, error) {
+			return validateRoundFunc("log2", args)
+		},
+	},
+	{
 		Name: "ceil",
 		Fast: Ceil,
 		Validate: func(args []reflect.Type) (reflect.Type, error) {
@@ -436,6 +443,9 @@ var Builtins = []*Function{
 	{
 		Name: "max",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for max (expected at least 1, got 0)")
+			}
 			return minMax("max", runtime.Less, 0, args...)
 		},
 		Validate: func(args []reflect.Type) (reflect.Type, error) {
@@ -445,6 +455,9 @@ var Builtins = []*Function{
 	{
 		Name: "min",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for min (expected at least 1, got 0)")
+			}
 			return minMax("min", runtime.More, 0, args...)
 		},
 		Validate: func(args []reflect.Type) (reflect.Type, error) {
@@ -454,6 +467,9 @@ var Builtins = []*Function{
 	{
 		Name: "mean",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for mean (expected at least 1, got 0)")
+			}
 			count, sum, err := mean(0, args...)
 			if err != nil {
 				return nil, err
@@ -470,6 +486,9 @@ var Builtins = []*Function{
 	{
 		Name: "median",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for median (expected at least 1, got 0)")
+			}
 			values, err := median(0, args...)
 			if err != nil {
 				return nil, err
@@ -567,9 +586,15 @@ var Builtins = []*Function{
 	{
 		Name: "date",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for date (expected at least 1, got 0)")
+			}
 			tz, ok := args[0].(*time.Location)
 			if ok {
 				args = args[1:]
+				if len(args) == 0 {
+					return nil, fmt.Errorf("invalid number of arguments for date (expected at least 2, got 1)")
+				}
 			}
 
 			date := args[0].(string)
@@ -624,6 +649,9 @@ var Builtins = []*Function{
 			}
 			if args[0] != nil && args[0].AssignableTo(locationType) {
 				args = args[1:]
+				if len(args) == 0 {
+					return anyType, fmt.Errorf("invalid number of arguments (expected at least 2, got 1)")
+				}
 			}
 			if len(args) > 3 {
 				return anyType, fmt.Errorf("invalid number of arguments (expected at most 3, got %d)", len(args))
@@ -651,6 +679,9 @@ var Builtins = []*Function{
 	{
 		Name: "first",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for first (expected 1, got 0)")
+			}
 			defer func() {
 				if r := recover(); r != nil {
 					return
@@ -674,6 +705,9 @@ var Builtins = []*Function{
 	{
 		Name: "last",
 		Func: func(args ...any) (any, error) {
+			if len(args) == 0 {
+				return nil, fmt.Errorf("invalid number of arguments for last (expected 1, got 0)")
+			}
 			defer func() {
 				if r := recover(); r != nil {
 					return
@@ -711,6 +745,9 @@ var Builtins = []*Function{
 			n := reflect.ValueOf(args[1])
 			if !n.CanInt() {
 				return nil, fmt.Errorf("cannot take %s elements", n.Kind())
+			}
+			if n.Int() < 0 {
+				return nil, fmt.Errorf("cannot take negative number of elements (got %d)", n.Int())
 			}
 			to := 0
 			if n.Int() > int64(v.Len()) {
@@ -846,6 +883,9 @@ var Builtins = []*Function{
 				}
 				key := pair.Index(0)
 				value := pair.Index(1)
+				if k := key.Interface(); k != nil && !reflect.TypeOf(k).Comparable() {
+					return nil, fmt.Errorf("cannot use %T as a key for fromPairs: type is not comparable", k)
+				}
 				out.SetMapIndex(key, value)
 			}
 			return out.Interface(), nil
@@ -862,8 +902,48 @@ var Builtins = []*Function{
 		},
 	},
 	{
-		Name: "reverse",
+		Name: "merge",
 		Safe: func(_ uint, args ...any) (any, uint, error) {
+			if len(args) < 2 {
+				return nil, 0, fmt.Errorf("invalid number of arguments (expected at least 2, got %d)", len(args))
+			}
+
+			out := reflect.MakeMap(mapType)
+
+			for _, arg := range args {
+				v := reflect.ValueOf(arg)
+
+				if v.Kind() != reflect.Map {
+					return nil, 0, fmt.Errorf("cannot merge %s", v.Kind())
+				}
+
+				iter := v.MapRange()
+				for iter.Next() {
+					out.SetMapIndex(iter.Key(), iter.Value())
+				}
+			}
+
+			return out.Interface(), uint(out.Len()), nil
+		},
+		Validate: func(args []reflect.Type) (reflect.Type, error) {
+			if len(args) < 2 {
+				return anyType, fmt.Errorf("invalid number of arguments (expected at least 2, got %d)", len(args))
+			}
+
+			for _, arg := range args {
+				switch kind(arg) {
+				case reflect.Interface, reflect.Map:
+				default:
+					return anyType, fmt.Errorf("cannot merge %s", arg)
+				}
+			}
+
+			return mapType, nil
+		},
+	},
+	{
+		Name: "reverse",
+		Safe: func(limit uint, args ...any) (any, uint, error) {
 			if len(args) != 1 {
 				return nil, 0, fmt.Errorf("invalid number of arguments (expected 1, got %d)", len(args))
 			}
@@ -874,6 +954,9 @@ var Builtins = []*Function{
 			}
 
 			size := v.Len()
+			if uint(size) >= limit {
+				return nil, 0, budget.ErrExceeded
+			}
 			arr := make([]any, size)
 
 			for i := 0; i < size; i++ {
@@ -910,23 +993,24 @@ var Builtins = []*Function{
 
 			size := v.Len()
 			ret := []any{}
-
-			eq := func(i int) bool {
-				for _, r := range ret {
-					if runtime.Equal(v.Index(i).Interface(), r) {
-						return true
-					}
-				}
-
-				return false
-			}
+			// Scan small sets linearly and index them once they grow.
+			var index *uniqIndex
 
 			for i := 0; i < size; i += 1 {
-				if eq(i) {
+				value := v.Index(i).Interface()
+				if index == nil && len(ret) >= 16 {
+					index = newUniqIndex(ret)
+				}
+				if index != nil {
+					if index.has(value) {
+						continue
+					}
+					index.add(value)
+				} else if containsEqual(ret, value) {
 					continue
 				}
 
-				ret = append(ret, v.Index(i).Interface())
+				ret = append(ret, value)
 			}
 
 			return ret, nil
