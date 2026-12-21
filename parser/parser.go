@@ -589,11 +589,20 @@ func (p *Parser) parseCall(token Token, arguments []Node, checkOverrides bool) N
 
 	isOverridden := false
 	if p.config != nil {
-		isOverridden = p.config.IsOverridden(token.Value)
+		isOverridden = checkOverrides && p.config.IsOverridden(token.Value)
 	}
-	isOverridden = isOverridden && checkOverrides
+	b, isPredicate := predicates[token.Value]
+	_, isBuiltin := builtin.Index[token.Value]
+	disabled := p.config != nil && p.config.Disabled[token.Value]
 
-	if b, ok := predicates[token.Value]; ok && !isOverridden {
+	if disabled && !isOverridden && (isPredicate || (!checkOverrides && isBuiltin)) {
+		// Predicate syntax requires the builtin. Explicit :: calls must not
+		// fall back to a custom function when the builtin is disabled.
+		p.errorAt(token, "unknown name %s", token.Value)
+		return nil
+	}
+
+	if isPredicate && !isOverridden {
 		p.expect(Bracket, "(")
 
 		// In case of the pipe operator, the first argument is the left-hand side
@@ -637,7 +646,7 @@ func (p *Parser) parseCall(token Token, arguments []Node, checkOverrides bool) N
 		if node == nil {
 			return nil
 		}
-	} else if _, ok := builtin.Index[token.Value]; ok && (p.config == nil || !p.config.Disabled[token.Value]) && !isOverridden {
+	} else if isBuiltin && !disabled && !isOverridden {
 		node = p.createNode(&BuiltinNode{
 			Name:      token.Value,
 			Arguments: p.parseArguments(arguments),
