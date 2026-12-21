@@ -286,15 +286,8 @@ func In(needle any, array any) bool {
 		if !n.IsValid() || n.Kind() != reflect.String {
 			panic(fmt.Sprintf("cannot use %T as field name of %T", needle, array))
 		}
-		field, ok := v.Type().FieldByName(n.String())
-		if !ok || !field.IsExported() || field.Tag.Get("expr") == "-" {
-			return false
-		}
-		value := v.FieldByIndex(field.Index)
-		if value.IsValid() {
-			return true
-		}
-		return false
+		index := structFieldIndex(v.Type(), n.String())
+		return index != nil && v.FieldByIndex(index).IsValid()
 
 	case reflect.Ptr:
 		value := v.Elem()
@@ -305,6 +298,61 @@ func In(needle any, array any) bool {
 	}
 
 	panic(fmt.Sprintf(`operator "in" not defined on %T`, array))
+}
+
+// structFieldIndex resolves expr names while preserving Go's promotion rule:
+// a unique match at the shallowest depth wins.
+func structFieldIndex(t reflect.Type, name string) []int {
+	type embedded struct {
+		index    []int
+		multiple bool
+	}
+	level := map[reflect.Type]embedded{t: {}}
+	seen := make(map[reflect.Type]bool)
+	for len(level) != 0 {
+		var next map[reflect.Type]embedded
+		var match []int
+		for typ, parent := range level {
+			if seen[typ] {
+				continue
+			}
+			seen[typ] = true
+			for i := 0; i < typ.NumField(); i++ {
+				field := typ.Field(i)
+				fieldName := field.Tag.Get("expr")
+				if fieldName == "" {
+					fieldName = field.Name
+				}
+				if field.IsExported() && fieldName != "-" && fieldName == name {
+					if match != nil || parent.multiple {
+						return nil
+					}
+					match = append(parent.index[:len(parent.index):len(parent.index)], i)
+				}
+				if !field.Anonymous {
+					continue
+				}
+				child := deref.Type(field.Type)
+				if child.Kind() != reflect.Struct {
+					continue
+				}
+				if next == nil {
+					next = make(map[reflect.Type]embedded)
+				}
+				path, exists := next[child]
+				if !exists {
+					path.index = append(parent.index[:len(parent.index):len(parent.index)], i)
+				}
+				path.multiple = exists || parent.multiple
+				next[child] = path
+			}
+		}
+		if match != nil {
+			return match
+		}
+		level = next
+	}
+	return nil
 }
 
 func Len(a any) int {
