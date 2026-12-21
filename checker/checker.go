@@ -85,7 +85,13 @@ func (v *Checker) PatchAndCheck(tree *parser.Tree, config *conf.Config) (reflect
 		// Run patchers that require multiple passes next (currently only Operator patching)
 		v.runVisitors(tree, true)
 	}
-	return v.Check(tree, config)
+	t, err := v.Check(tree, config)
+	if err == nil {
+		// Narrow literals only after operator overloads have been resolved and
+		// before optimization can turn other expressions into literals.
+		ast.Walk(&tree.Node, float32Comparisons{cache: &v.config.NtCache})
+	}
+	return t, err
 }
 
 // Check checks types of the expression tree. It returns type of the expression
