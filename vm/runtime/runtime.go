@@ -457,6 +457,52 @@ func ToFloat64(a any) float64 {
 	}
 }
 
+// CastNumber converts a runtime number to an additional numeric OpCast target.
+func CastNumber(a any, kind reflect.Kind) any {
+	switch kind {
+	case reflect.Int8:
+		return castNumber[int8](a, kind)
+	case reflect.Int16:
+		return castNumber[int16](a, kind)
+	case reflect.Int32:
+		return castNumber[int32](a, kind)
+	case reflect.Uint:
+		return castNumber[uint](a, kind)
+	case reflect.Uint8:
+		return castNumber[uint8](a, kind)
+	case reflect.Uint16:
+		return castNumber[uint16](a, kind)
+	case reflect.Uint32:
+		return castNumber[uint32](a, kind)
+	case reflect.Uint64:
+		return castNumber[uint64](a, kind)
+	case reflect.Uintptr:
+		return castNumber[uintptr](a, kind)
+	case reflect.Float32:
+		return castNumber[float32](a, kind)
+	default:
+		panic(fmt.Sprintf("invalid numeric cast target: %v", kind))
+	}
+}
+
+func castNumber[T int8 | int16 | int32 | uint | uint8 | uint16 | uint32 | uint64 | uintptr | float32](a any, kind reflect.Kind) any {
+	v := reflect.ValueOf(a)
+	if v.Kind() == kind {
+		// AsKind already accepts values of the same kind, including named types.
+		return a
+	}
+	switch v.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return T(v.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return T(v.Uint())
+	case reflect.Float32, reflect.Float64:
+		return T(v.Float())
+	default:
+		panic(fmt.Sprintf("invalid operation: %v(%T)", kind, a))
+	}
+}
+
 func ToBool(a any) bool {
 	if a == nil {
 		return false
